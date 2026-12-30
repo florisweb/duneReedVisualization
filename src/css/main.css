@@ -1,0 +1,30 @@
+
+* {
+	box-sizing: border-box;
+	font-family: "Lucida Sans Unicode", "Lucida Grande", sans-serif;
+}
+
+:root {
+
+}
+
+body {
+	margin: 0;
+	padding: 0;
+	transition: opacity .7s;
+	height: 100vh;
+}
+body.loading {
+	opacity: 0;
+}
+
+canvas {
+	position: fixed;
+	height: 100vh;
+	width: auto;
+	border: 1px solid blue;
+}
+
+
+
+
