@@ -14,7 +14,7 @@ export default class Simulation {
 	size = new Vector2D(100, 100); // world size
 	map = [];
 
-	#bladeCount = 1000;
+	#bladeCount = 10000;
 
 	constructor(_app) {
 		this.#App = _app;
@@ -58,8 +58,11 @@ export default class Simulation {
 		this.scene = new THREE.Scene();
 		this.scene.background = new THREE.Color(0xffffff);
 
-
-
+		const geometry = new THREE.PlaneGeometry( this.size.x, this.size.y );
+		const material = new THREE.MeshBasicMaterial( { color: 0x29201b, side: THREE.DoubleSide } );
+		const plane = new THREE.Mesh( geometry, material );
+		plane.rotation.x = 0.5 * Math.PI;
+		this.scene.add( plane );
 
 
 		let mesh = this.#generateReedMesh();
@@ -70,10 +73,8 @@ export default class Simulation {
 	}
 
 	#generateReedMesh() { // https://www.mysimulator.uk/content/tutorials/instancedmesh-guide.html
-		let geometry = generateStemGeometry(p => 1, p => [0, 0], 10);
+		let geometry = generateStemGeometry(p => 0.3, p => [0, 0], 10);
 		
-
-
 
         let heights = new Float32Array(this.#bladeCount);
         for (let i = 0; i < this.#bladeCount; i++) 
@@ -84,63 +85,61 @@ export default class Simulation {
 
 
 		
-		const material = new THREE.ShaderMaterial({
-		  uniforms: {
-		    uTime: { value: 0 },
-		  },
+		function addGrassBend(material) {
+		  material.onBeforeCompile = (shader) => {
+		    shader.uniforms.uTime = { value: 0 };
+		    shader.vertexShader = shader.vertexShader
+		      .replace(
+		        "#include <common>",
+		        `#include <common>
+		         uniform float uTime;
+		         attribute float aTemperature;`
+		      )
+		      .replace(
+		        "#include <begin_vertex>",
+		        `#include <begin_vertex>
+			     transformed.y *= aTemperature;
+		    	`
+		      );
 
-		  vertexShader: `
-		    uniform float uTime;
+		    material.userData.grassUniforms = shader.uniforms;
+		  };
 
-		    attribute float aTemperature;
+		  material.customProgramCacheKey = () => "reed-bend-v1";
+		}
 
-		    varying vec2 vUv;
-
-		    void main() {
-		      vec3 p = position;
-
-		      // Assumes blade base is y=0. Bending grows toward the tip.
-
-		      p.y *= aTemperature;
-
-		      vec4 worldPosition = modelMatrix * instanceMatrix * vec4(p, 1.0);
-		      gl_Position = projectionMatrix * viewMatrix * worldPosition;
-
-		      vUv = uv;
-		    }
-		  `,
-
-		  fragmentShader: `
-		    varying vec2 vUv;
-
-		    void main() {
-		      gl_FragColor = vec4(vec3(0.24, 0.48, 0.08), 1.0);
-		    }
-		  `
+		const material = new THREE.MeshStandardMaterial({
+		  color: 0xffca75,
+		  side: THREE.DoubleSide
 		});
-		material.side = THREE.DoubleSide;
 
+		addGrassBend(material);
 
+		const depthMaterial = new THREE.MeshDepthMaterial({
+		  depthPacking: THREE.RGBADepthPacking,
+		  side: THREE.DoubleSide
+		});
+
+		addGrassBend(depthMaterial);
 
 
 
 
 		let mesh = new THREE.InstancedMesh(geometry, material, this.#bladeCount);
-		// mesh.castShadow = true;
-		// mesh.receiveShadow = true;
+		mesh.material = material;
+		mesh.customDepthMaterial = depthMaterial;
+		mesh.castShadow = true;
+		mesh.receiveShadow = true;
+
 
 		const matrix = new THREE.Matrix4();
 
         for (let i = 0; i < this.#bladeCount; i++) { 
-        	matrix.setPosition((Math.random() - 0.5) * 100, 0, (Math.random() - 0.5) * 100);
+        	matrix.setPosition((Math.random() - 0.5) * this.size.x, 0, (Math.random() - 0.5) * this.size.y);
         	mesh.setMatrixAt(i, matrix); 
     	}
 
         mesh.instanceMatrix.needsUpdate = true;
-
-
-
-
 
 
 
@@ -154,12 +153,12 @@ export default class Simulation {
 
 	#defineLighting() {
 		let spotLight = new THREE.SpotLight( 0xffffff, 10000 );
-		spotLight.position.set( 50, 50, 50);
-		// spotLight.castShadow = true;
+		spotLight.position.set( this.size.x / 2, this.size.y / 2, 50);
+		spotLight.castShadow = true;
 		spotLight.lookAt(0, 0, 0);
 		this.scene.add(spotLight);
 
-		let light = new THREE.Light(0xffffff, 100000);
+		let light = new THREE.AmbientLight(0x777777);
 		light.position.set( 0, 50, 0);
 		this.scene.add(light);
 
